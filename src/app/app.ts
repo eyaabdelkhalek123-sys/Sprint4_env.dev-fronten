@@ -1,36 +1,52 @@
-import { Component, OnInit, signal } from '@angular/core';
+import { Component, effect, signal , inject } from '@angular/core';
 import { Route, Router, RouterLink, RouterOutlet } from '@angular/router';
-import { Auth } from './services/auth';
+import Keycloak, { KeycloakProfile } from 'keycloak-js'; 
+
+import { 
+  HasRolesDirective, 
+  KEYCLOAK_EVENT_SIGNAL, 
+  KeycloakEventType, 
+  typeEventArgs, 
+  ReadyArgs 
+} from 'keycloak-angular'; 
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet,RouterLink],
+  imports: [RouterOutlet,RouterLink,HasRolesDirective],
   templateUrl: './app.html',
   styleUrl: './app.css'
 })
-export class App implements OnInit{
+export class App {
+  public profile? : KeycloakProfile; 
+  authenticated = false; 
+  keycloakStatus: string | undefined; 
+
+  private readonly keycloak = inject(Keycloak); 
+  private readonly keycloakSignal = inject(KEYCLOAK_EVENT_SIGNAL); 
   protected readonly title = signal('MyCinema');
 
-  constructor (public authService: Auth , 
-    private router : Router
-  ) {} 
+  constructor() { 
+    effect(() => { 
+      const keycloakEvent = this.keycloakSignal(); 
+ 
+      this.keycloakStatus = keycloakEvent.type; 
+ 
+      if (keycloakEvent.type === KeycloakEventType.Ready) { 
+        this.authenticated = typeEventArgs<ReadyArgs>(keycloakEvent.args); 
+      } 
+ 
+      if (keycloakEvent.type === KeycloakEventType.AuthLogout) { 
+        this.authenticated = false; 
+      } 
+    }); 
+  }  
 
-
-  ngOnInit () { 
-  let isloggedin: string; 
-  let loggedUser:string; 
-  
-  isloggedin = localStorage.getItem('isloggedIn') !; 
-  loggedUser = localStorage.getItem('loggedUser') !; 
-  if (isloggedin!="true" || !loggedUser) 
-      this.router.navigate(['/login']); 
-  else 
-   this.authService.setLoggedUserFromLocalStorage(loggedUser); 
-} 
-
-  onLogout()
-  { 
-    this.authService.logout(); 
-  }
+  login() { 
+    this.keycloak.login(); 
+  } 
+ 
+  logout() { 
+    this.keycloak.logout(); 
+  } 
 
 }
